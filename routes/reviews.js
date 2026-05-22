@@ -1,54 +1,60 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const auth = require('../middleware/auth'); // <-- De uitsmijter
+const auth = require('../middleware/auth');
+const {
+  getReviewsService,
+  getReviewByIdService,
+  createReviewService,
+  updateReviewService,
+  deleteReviewService
+} = require('../services/reviews');
 
-const prisma = new PrismaClient();
-
-// GET ALL
 router.get('/', async (req, res) => {
-  try { res.json(await prisma.review.findMany()); } 
-  catch (error) { res.status(500).send('Fout bij ophalen reviews.'); }
+  try {
+    const reviews = await getReviewsService();
+    res.json(reviews);
+  } catch (error) {
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// GET ONE
 router.get('/:id', async (req, res) => {
   try {
-    const review = await prisma.review.findUnique({ where: { id: req.params.id } });
-    if (!review) return res.status(404).send('Review niet gevonden!');
+    const review = await getReviewByIdService(req.params.id);
+    if (!review) return res.status(404).json({ message: 'Review not found' });
     res.json(review);
-  } catch (error) { res.status(500).send('Fout bij ophalen review.'); }
+  } catch (error) {
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// CREATE
 router.post('/', auth, async (req, res) => {
   try {
-    const { userId, propertyId, rating, comment } = req.body;
-    const newReview = await prisma.review.create({
-      data: { userId, propertyId, rating, comment }
-    });
+    const newReview = await createReviewService(req.body);
     res.status(201).json(newReview);
-  } catch (error) { res.status(500).send('Kan review niet aanmaken.'); }
+  } catch (error) {
+    res.status(400).json({ message: 'Bad request or missing data' });
+  }
 });
 
-// UPDATE
 router.put('/:id', auth, async (req, res) => {
   try {
-    const { userId, propertyId, rating, comment } = req.body;
-    const updatedReview = await prisma.review.update({
-      where: { id: req.params.id },
-      data: { userId, propertyId, rating, comment }
-    });
+    const updatedReview = await updateReviewService(req.params.id, req.body);
     res.json(updatedReview);
-  } catch (error) { res.status(500).send('Kan review niet updaten.'); }
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Review not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// DELETE
 router.delete('/:id', auth, async (req, res) => {
   try {
-    const deletedReview = await prisma.review.delete({ where: { id: req.params.id } });
-    res.json({ message: 'Review verwijderd!', deletedReview });
-  } catch (error) { res.status(500).send('Kan review niet verwijderen.'); }
+    await deleteReviewService(req.params.id);
+    res.json({ message: 'Review successfully deleted' });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Review not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
 module.exports = router;

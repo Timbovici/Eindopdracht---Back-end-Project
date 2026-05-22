@@ -1,54 +1,60 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const auth = require('../middleware/auth'); // <-- De uitsmijter
+const auth = require('../middleware/auth');
+const {
+  getBookingsService,
+  getBookingByIdService,
+  createBookingService,
+  updateBookingService,
+  deleteBookingService
+} = require('../services/bookings');
 
-const prisma = new PrismaClient();
-
-// GET ALL
 router.get('/', async (req, res) => {
-  try { res.json(await prisma.booking.findMany()); } 
-  catch (error) { res.status(500).send('Fout bij ophalen boekingen.'); }
+  try {
+    const bookings = await getBookingsService(req.query);
+    res.json(bookings);
+  } catch (error) {
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// GET ONE
 router.get('/:id', async (req, res) => {
   try {
-    const booking = await prisma.booking.findUnique({ where: { id: req.params.id } });
-    if (!booking) return res.status(404).send('Boeking niet gevonden!');
+    const booking = await getBookingByIdService(req.params.id);
+    if (!booking) return res.status(404).json({ message: 'Booking not found' });
     res.json(booking);
-  } catch (error) { res.status(500).send('Fout bij ophalen boeking.'); }
+  } catch (error) {
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// CREATE
 router.post('/', auth, async (req, res) => {
   try {
-    const { userId, propertyId, checkinDate, checkoutDate, numberOfGuests, totalPrice, bookingStatus } = req.body;
-    const newBooking = await prisma.booking.create({
-      data: { userId, propertyId, checkinDate, checkoutDate, numberOfGuests, totalPrice, bookingStatus }
-    });
+    const newBooking = await createBookingService(req.body);
     res.status(201).json(newBooking);
-  } catch (error) { res.status(500).send('Kan boeking niet aanmaken.'); }
+  } catch (error) {
+    res.status(400).json({ message: 'Bad request or missing data' });
+  }
 });
 
-// UPDATE
 router.put('/:id', auth, async (req, res) => {
   try {
-    const { userId, propertyId, checkinDate, checkoutDate, numberOfGuests, totalPrice, bookingStatus } = req.body;
-    const updatedBooking = await prisma.booking.update({
-      where: { id: req.params.id },
-      data: { userId, propertyId, checkinDate, checkoutDate, numberOfGuests, totalPrice, bookingStatus }
-    });
+    const updatedBooking = await updateBookingService(req.params.id, req.body);
     res.json(updatedBooking);
-  } catch (error) { res.status(500).send('Kan boeking niet updaten.'); }
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Booking not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// DELETE
 router.delete('/:id', auth, async (req, res) => {
   try {
-    const deletedBooking = await prisma.booking.delete({ where: { id: req.params.id } });
-    res.json({ message: 'Boeking verwijderd!', deletedBooking });
-  } catch (error) { res.status(500).send('Kan boeking niet verwijderen.'); }
+    await deleteBookingService(req.params.id);
+    res.json({ message: 'Booking successfully deleted' });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Booking not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
 module.exports = router;

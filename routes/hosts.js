@@ -1,54 +1,61 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
-const auth = require('../middleware/auth'); // <-- De uitsmijter
+const auth = require('../middleware/auth');
+const {
+  getHostsService,
+  getHostByIdService,
+  createHostService,
+  updateHostService,
+  deleteHostService
+} = require('../services/hosts');
 
-const prisma = new PrismaClient();
-
-// GET ALL (Geen polsbandje nodig)
 router.get('/', async (req, res) => {
-  try { res.json(await prisma.host.findMany()); } 
-  catch (error) { res.status(500).send('Fout bij ophalen hosts.'); }
+  try {
+    const hosts = await getHostsService(req.query);
+    res.json(hosts);
+  } catch (error) {
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// GET ONE (Geen polsbandje nodig)
 router.get('/:id', async (req, res) => {
   try {
-    const host = await prisma.host.findUnique({ where: { id: req.params.id } });
-    if (!host) return res.status(404).send('Host niet gevonden!');
+    const host = await getHostByIdService(req.params.id);
+    if (!host) return res.status(404).json({ message: 'Host not found' });
     res.json(host);
-  } catch (error) { res.status(500).send('Fout bij ophalen host.'); }
+  } catch (error) {
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// CREATE (Wel polsbandje nodig)
 router.post('/', auth, async (req, res) => {
   try {
-    const { username, password, name, email, phoneNumber, pictureUrl, aboutMe } = req.body;
-    const newHost = await prisma.host.create({
-      data: { username, password, name, email, phoneNumber, pictureUrl, aboutMe }
-    });
+    const newHost = await createHostService(req.body);
     res.status(201).json(newHost);
-  } catch (error) { res.status(500).send('Kan host niet aanmaken.'); }
+  } catch (error) {
+  
+    res.status(400).json({ message: 'Bad request or missing data' });
+  }
 });
 
-// UPDATE (Wel polsbandje nodig)
 router.put('/:id', auth, async (req, res) => {
   try {
-    const { username, password, name, email, phoneNumber, pictureUrl, aboutMe } = req.body;
-    const updatedHost = await prisma.host.update({
-      where: { id: req.params.id },
-      data: { username, password, name, email, phoneNumber, pictureUrl, aboutMe }
-    });
+    const updatedHost = await updateHostService(req.params.id, req.body);
     res.json(updatedHost);
-  } catch (error) { res.status(500).send('Kan host niet updaten.'); }
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Host not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
-// DELETE (Wel polsbandje nodig)
 router.delete('/:id', auth, async (req, res) => {
   try {
-    const deletedHost = await prisma.host.delete({ where: { id: req.params.id } });
-    res.json({ message: 'Host verwijderd!', deletedHost });
-  } catch (error) { res.status(500).send('Kan host niet verwijderen.'); }
+    await deleteHostService(req.params.id);
+    res.json({ message: 'Host successfully deleted' });
+  } catch (error) {
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Host not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
+  }
 });
 
 module.exports = router;

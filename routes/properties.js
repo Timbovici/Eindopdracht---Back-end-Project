@@ -1,73 +1,59 @@
 const express = require('express');
 const router = express.Router();
-const { PrismaClient } = require('@prisma/client');
 const auth = require('../middleware/auth');
+const {
+  getPropertiesService,
+  getPropertyByIdService,
+  createPropertyService,
+  updatePropertyService,
+  deletePropertyService
+} = require('../services/properties');
 
-const prisma = new PrismaClient();
-
-// 1. Haal alle huizen op
 router.get('/', async (req, res) => {
   try {
-    const properties = await prisma.property.findMany();
+    const properties = await getPropertiesService(req.query);
     res.json(properties);
   } catch (error) {
-    res.status(500).send('Er ging iets mis bij het ophalen van de huizen.');
+    res.status(500).json({ message: 'Internal Server Error' });
   }
 });
 
-// 2. Haal één specifiek huis op
 router.get('/:id', async (req, res) => {
   try {
-    const { id } = req.params;
-    const property = await prisma.property.findUnique({ where: { id: id } });
-    
-    if (!property) return res.status(404).send('Huis niet gevonden!');
+    const property = await getPropertyByIdService(req.params.id);
+    if (!property) return res.status(404).json({ message: 'Property not found' });
     res.json(property);
   } catch (error) {
-    res.status(500).send('Er ging iets mis.');
+    res.status(500).json({ message: 'Internal Server Error' });
   }
 });
 
-// 3. Maak een nieuw huis aan
 router.post('/', auth, async (req, res) => {
   try {
-    const { title, description, location, pricePerNight, bedroomCount, bathRoomCount, maxGuestCount, rating, hostId } = req.body;
-    
-    const newProperty = await prisma.property.create({
-      data: { title, description, location, pricePerNight, bedroomCount, bathRoomCount, maxGuestCount, rating, hostId }
-    });
-    
+    const newProperty = await createPropertyService(req.body);
     res.status(201).json(newProperty);
   } catch (error) {
-    res.status(500).send('Kan het huis niet aanmaken. Check of de hostId klopt!');
+    res.status(400).json({ message: 'Bad request or missing data' });
   }
 });
 
-// 4. Update een huis
 router.put('/:id', auth, async (req, res) => {
   try {
-    const { id } = req.params;
-    const { title, description, location, pricePerNight, bedroomCount, bathRoomCount, maxGuestCount, rating, hostId } = req.body;
-    
-    const updatedProperty = await prisma.property.update({
-      where: { id: id },
-      data: { title, description, location, pricePerNight, bedroomCount, bathRoomCount, maxGuestCount, rating, hostId }
-    });
-    
+    const updatedProperty = await updatePropertyService(req.params.id, req.body);
     res.json(updatedProperty);
   } catch (error) {
-    res.status(500).send('Kan het huis niet updaten.');
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Property not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
   }
 });
 
-// 5. Verwijder een huis
 router.delete('/:id', auth, async (req, res) => {
   try {
-    const { id } = req.params;
-    const deletedProperty = await prisma.property.delete({ where: { id: id } });
-    res.json({ message: 'Huis is succesvol verwijderd!', deletedProperty });
+    await deletePropertyService(req.params.id);
+    res.json({ message: 'Property successfully deleted' });
   } catch (error) {
-    res.status(500).send('Kan het huis niet verwijderen.');
+    if (error.code === 'P2025') return res.status(404).json({ message: 'Property not found' });
+    res.status(500).json({ message: 'Internal Server Error' });
   }
 });
 
